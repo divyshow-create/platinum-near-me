@@ -744,6 +744,10 @@ main{flex:1;display:flex;min-height:0}
   border-radius:12px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);white-space:nowrap;
   transform:translate(-50%,-50%);display:inline-block}
 .pin.warm{background:var(--warm)} .pin.cool{background:var(--cool)}
+.pin.exp{background:#8d939a;opacity:.8}
+.b-exp{background:#8d939a !important}
+.c-x{background:#e9ecef;color:#555}
+.item.exp b{color:var(--muted)}
 .pin .n{display:inline-block;background:rgba(255,255,255,.3);border-radius:8px;padding:1px 4px;margin-left:3px}
 .me{width:16px;height:16px;border-radius:50%;background:var(--me);border:3px solid #fff;
   box-shadow:0 0 0 6px rgba(28,126,214,.25)}
@@ -786,6 +790,11 @@ main{flex:1;display:flex;min-height:0}
         <option value="40">40%+</option>
         <option value="50">50%+</option>
       </select>
+      <select id="exp" aria-label="Expired offers">
+        <option value="show">Incl. expired</option>
+        <option value="hide">Active only</option>
+        <option value="only">Expired only</option>
+      </select>
       <input type="search" id="q" placeholder="Search name or area…">
     </div>
     <div id="status"></div>
@@ -817,7 +826,9 @@ const CONF = {b:['Exact venue','c-b'], m:['One of several branches','c-m'], a:['
 const today = new Date().toISOString().slice(0,10);
 const DUBAI = [25.15, 55.25];
 
-let me = null, cat = 'All', sub = 'All', minp = 0, query = '', tab = 'map';
+let me = null, cat = 'All', sub = 'All', minp = 0, query = '', tab = 'map', showExp = 'show';
+const isExp = o => o.x || o.v < today;
+const expLabel = o => o.x ? 'Removed from portal' : 'Expired ' + fmtDate(o.v);
 
 // theme
 const root = document.documentElement;
@@ -859,7 +870,8 @@ function navUrl(o, l){
 }
 
 function visible(o){
-  if (o.v < today) return false;
+  if (showExp === 'hide' && isExp(o)) return false;
+  if (showExp === 'only' && !isExp(o)) return false;
   if (cat !== 'All' && o.c !== cat) return false;
   if (sub !== 'All' && o.s !== sub) return false;
   if (minp && o.p < minp) return false;
@@ -897,7 +909,7 @@ function popupHtml(arr){
   for (const {o, l} of arr.slice().sort((a,b)=>b.o.p-a.o.p)){
     const nb = locsOf(o).length;
     h += `<div class="off">${sameName ? '' : `<strong>${esc(o.n)}</strong><br>`}
-      <strong style="color:var(--hot)">${esc(o.t)}</strong> · ${esc(o.h)}
+      ${isExp(o) ? `<span class="conf c-x">${expLabel(o)}</span><br>` : ''}<strong style="color:${isExp(o) ? 'var(--muted)' : 'var(--hot)'}">${esc(o.t)}</strong> · ${esc(o.h)}
       <small>${esc(o.c)}${o.s ? ' · ' + esc(o.s) : ''} · valid until ${fmtDate(o.v)}${nb > 1 ? ' · ' + nb + ' branches' : ''}</small>
       <div class="acts"><a href="${navUrl(o, l)}" target="_blank" rel="noopener">Navigate</a>
       <a href="${PORTAL + o.id}" target="_blank" rel="noopener">Offer &amp; T&amp;Cs</a></div></div>`;
@@ -911,9 +923,10 @@ function render(){
   cluster.clearLayers();
   for (const k in markerById) delete markerById[k];
   for (const arr of groups(list)){
-    const best = arr.reduce((a,b)=> b.o.p > a.o.p ? b : a).o;
+    const live = arr.filter(e => !isExp(e.o));
+    const best = (live.length ? live : arr).reduce((a,b)=> b.o.p > a.o.p ? b : a).o;
     const at = arr[0].l;
-    const html = `<span class="pin ${tone(best.p)}">${esc(best.t)}${arr.length>1?`<span class="n">${arr.length}</span>`:''}</span>`;
+    const html = `<span class="pin ${live.length ? tone(best.p) : 'exp'}">${esc(best.t)}${arr.length>1?`<span class="n">${arr.length}</span>`:''}</span>`;
     const m = L.marker([at.lat, at.lng], {icon: L.divIcon({className:'', html, iconSize:[0,0]})})
       .bindPopup(popupHtml(arr), {maxWidth:300, maxHeight: Math.min(280, Math.round(document.getElementById('map').clientHeight * 0.55)), autoPanPadding:[16,16]});
     cluster.addLayer(m);
@@ -936,9 +949,9 @@ function renderList(list){
   else items.sort((a,b) => b.p - a.p);
   if (!items.length){ el.innerHTML = '<div class="empty">No offers match these filters.</div>'; return; }
   el.innerHTML = items.slice(0, 300).map(o => `
-    <div class="item" data-id="${o.id}">
-      <div class="badge b-${tone(o.p)}">${esc(o.t)}</div>
-      <div class="meta"><b>${esc(o.n)}</b>
+    <div class="item${isExp(o) ? ' exp' : ''}" data-id="${o.id}">
+      <div class="badge b-${tone(o.p)}${isExp(o) ? ' b-exp' : ''}">${esc(o.t)}</div>
+      <div class="meta"><b>${esc(o.n)}</b>${isExp(o) ? `<span class="conf c-x">${expLabel(o)}</span>` : ''}
         <span>${esc(o.h)}</span>
         <span>${(() => { const ls = locsOf(o), l = ls[o._li || 0]; if (!l) return esc(o.a); const c = CONF[l.q] || CONF.a; return esc(l.a) + (ls.length > 1 ? ` <span class="conf c-m">${ls.length} branches</span>` : ` <span class="conf ${c[1]}">${c[0]}</span>`); })()}</span></div>
       <div class="dist">${fmtKm(o._d)}</div>
@@ -970,6 +983,7 @@ document.getElementById('cat').onchange = e => {
 };
 document.getElementById('subcat').onchange = e => { sub = e.target.value; render(); };
 document.getElementById('minp').onchange = e => { minp = +e.target.value; render(); };
+document.getElementById('exp').onchange = e => { showExp = e.target.value; render(); };
 document.getElementById('q').oninput = e => { query = e.target.value.trim().toLowerCase(); render(); };
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
