@@ -748,6 +748,9 @@ main{flex:1;display:flex;min-height:0}
 .b-exp{background:#8d939a !important}
 .c-x{background:#e9ecef;color:#555}
 .c-new{background:#d3f9d8;color:#2b8a3e;font-weight:700}
+.btn.newbtn{background:#2b8a3e;color:#fff}
+.btn.newbtn.on{background:#fff;color:#2b8a3e;box-shadow:inset 0 0 0 2px #2b8a3e}
+@media (max-width:760px){.top{flex-wrap:wrap}.top h1{flex-basis:100%}}
 .item.exp b{color:var(--muted)}
 .pin .n{display:inline-block;background:rgba(255,255,255,.3);border-radius:8px;padding:1px 4px;margin-left:3px}
 .me{width:16px;height:16px;border-radius:50%;background:var(--me);border:3px solid #fff;
@@ -778,6 +781,7 @@ main{flex:1;display:flex;min-height:0}
   <header>
     <div class="top">
       <h1>Platinum Near Me<small id="sub">flydubai Platinum Card offers around you</small></h1>
+      <button class="btn newbtn" id="newbtn">✨ New</button>
       <button class="btn" id="locate">📍 Locate me</button>
       <button class="btn ghost" id="theme" title="Toggle theme">◐</button>
     </div>
@@ -1022,6 +1026,12 @@ function startLocate(){
   }, {enableHighAccuracy:true, maximumAge:15000, timeout:20000});
 }
 document.getElementById('locate').onclick = startLocate;
+document.getElementById('newbtn').onclick = () => {
+  const target = tab === 'new' ? 'map' : 'new';
+  document.querySelector(`.tabs [data-tab="${target}"]`).click();
+};
+const _origRender = render;
+render = function(){ _origRender(); const nb = document.getElementById('newbtn'); nb.classList.toggle('on', tab === 'new'); nb.textContent = tab === 'new' ? '✕ Show all' : (document.querySelector('.tabs [data-tab="new"]').textContent.replace('New', '✨ New')); };
 
 statusEl.textContent = 'Loading offers…';
 fetch('offers.json', {cache:'no-cache'}).then(r => r.json()).then(d => {
