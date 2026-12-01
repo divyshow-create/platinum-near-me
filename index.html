@@ -747,6 +747,7 @@ main{flex:1;display:flex;min-height:0}
 .pin.exp{background:#8d939a;opacity:.8}
 .b-exp{background:#8d939a !important}
 .c-x{background:#e9ecef;color:#555}
+.c-new{background:#d3f9d8;color:#2b8a3e;font-weight:700}
 .item.exp b{color:var(--muted)}
 .pin .n{display:inline-block;background:rgba(255,255,255,.3);border-radius:8px;padding:1px 4px;margin-left:3px}
 .me{width:16px;height:16px;border-radius:50%;background:var(--me);border:3px solid #fff;
@@ -805,6 +806,7 @@ main{flex:1;display:flex;min-height:0}
       <div class="tabs">
         <button class="on" data-tab="map">Nearest first</button>
         <button data-tab="online">Online &amp; UAE-wide</button>
+        <button data-tab="new">New</button>
       </div>
       <div id="list"></div>
     </aside>
@@ -828,6 +830,8 @@ const DUBAI = [25.15, 55.25];
 
 let me = null, cat = 'All', sub = 'All', minp = 0, query = '', tab = 'map', showExp = 'show';
 const isExp = o => o.x || o.v < today;
+let LATEST = '';
+const isNew = o => !!LATEST && o.f === LATEST;
 const expLabel = o => o.x ? 'Removed from portal' : 'Expired ' + fmtDate(o.v);
 
 // theme
@@ -908,7 +912,7 @@ function popupHtml(arr){
     <div class="addr">${esc(head.l.a)} <span class="conf ${hq[1]}">${hq[0]}</span></div>`;
   for (const {o, l} of arr.slice().sort((a,b)=>b.o.p-a.o.p)){
     const nb = locsOf(o).length;
-    h += `<div class="off">${sameName ? '' : `<strong>${esc(o.n)}</strong><br>`}
+    h += `<div class="off">${isNew(o) ? '<span class="conf c-new">New</span> ' : ''}${sameName ? '' : `<strong>${esc(o.n)}</strong><br>`}
       ${isExp(o) ? `<span class="conf c-x">${expLabel(o)}</span><br>` : ''}<strong style="color:${isExp(o) ? 'var(--muted)' : 'var(--hot)'}">${esc(o.t)}</strong> · ${esc(o.h)}
       <small>${esc(o.c)}${o.s ? ' · ' + esc(o.s) : ''} · valid until ${fmtDate(o.v)}${nb > 1 ? ' · ' + nb + ' branches' : ''}</small>
       <div class="acts"><a href="${navUrl(o, l)}" target="_blank" rel="noopener">Navigate</a>
@@ -919,7 +923,8 @@ function popupHtml(arr){
 
 const markerById = {};
 function render(){
-  const list = OFFERS.filter(visible);
+  const all = OFFERS.filter(visible);
+  const list = tab === 'new' ? all.filter(isNew) : all;
   cluster.clearLayers();
   for (const k in markerById) delete markerById[k];
   for (const arr of groups(list)){
@@ -940,18 +945,18 @@ function render(){
 
 function renderList(list){
   const el = document.getElementById('list');
-  let items = list.filter(o => tab === 'map' ? locsOf(o).length : !locsOf(o).length);
+  let items = tab === 'new' ? list.slice() : list.filter(o => tab === 'map' ? locsOf(o).length : !locsOf(o).length);
   items.forEach(o => {
     o._d = null; o._li = 0;
     if (me) locsOf(o).forEach((l, i) => { const d = km(me, [l.lat, l.lng]); if (o._d == null || d < o._d){ o._d = d; o._li = i; } });
   });
-  if (tab === 'map') items.sort((a,b) => me ? a._d - b._d : b.p - a.p);
+  if (tab !== 'online') items.sort((a,b) => me ? ((a._d == null) - (b._d == null) || a._d - b._d || b.p - a.p) : b.p - a.p);
   else items.sort((a,b) => b.p - a.p);
   if (!items.length){ el.innerHTML = '<div class="empty">No offers match these filters.</div>'; return; }
   el.innerHTML = items.slice(0, 300).map(o => `
     <div class="item${isExp(o) ? ' exp' : ''}" data-id="${o.id}">
       <div class="badge b-${tone(o.p)}${isExp(o) ? ' b-exp' : ''}">${esc(o.t)}</div>
-      <div class="meta"><b>${esc(o.n)}</b>${isExp(o) ? `<span class="conf c-x">${expLabel(o)}</span>` : ''}
+      <div class="meta"><b>${esc(o.n)}</b>${isNew(o) ? '<span class="conf c-new">New</span>' : ''}${isExp(o) ? `<span class="conf c-x">${expLabel(o)}</span>` : ''}
         <span>${esc(o.h)}</span>
         <span>${(() => { const ls = locsOf(o), l = ls[o._li || 0]; if (!l) return esc(o.a); const c = CONF[l.q] || CONF.a; return esc(l.a) + (ls.length > 1 ? ` <span class="conf c-m">${ls.length} branches</span>` : ` <span class="conf ${c[1]}">${c[0]}</span>`); })()}</span></div>
       <div class="dist">${fmtKm(o._d)}</div>
@@ -987,7 +992,7 @@ document.getElementById('exp').onchange = e => { showExp = e.target.value; rende
 document.getElementById('q').oninput = e => { query = e.target.value.trim().toLowerCase(); render(); };
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
-  tab = b.dataset.tab; renderList(OFFERS.filter(visible));
+  tab = b.dataset.tab; render();
 });
 
 // live location
@@ -1021,6 +1026,9 @@ document.getElementById('locate').onclick = startLocate;
 statusEl.textContent = 'Loading offers…';
 fetch('offers.json', {cache:'no-cache'}).then(r => r.json()).then(d => {
   OFFERS = d;
+  LATEST = OFFERS.reduce((m, o) => o.f && o.f > m ? o.f : m, '');
+  const nNew = OFFERS.filter(isNew).length;
+  document.querySelector('.tabs [data-tab="new"]').textContent = nNew ? `New (${nNew})` : 'New';
   const counts = {};
   OFFERS.forEach(o => counts[o.c] = (counts[o.c] || 0) + 1);
   document.getElementById('cat').innerHTML = '<option value="All">All categories (' + OFFERS.length + ')</option>' +
